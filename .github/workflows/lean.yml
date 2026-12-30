@@ -1,0 +1,37 @@
+name: Semantic D4 M1-M4
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-mathlib-cache: false
+      - name: Fetch the Mathlib cache for the imported modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t modules < <(awk '$1 == "public" && $2 == "import" && $3 ~ /^Mathlib\./ {print $3}' SemanticD4Core.lean SemanticD4/*.lean | sort -u)
+          test "${#modules[@]}" -gt 0
+          lake exe cache get "${modules[@]}"
+      - name: Build the library
+        run: lake build
+      - name: Check theorem types and transitive axioms
+        shell: bash
+        run: |
+          set -euo pipefail
+          lake env lean CheckAxioms.lean | tee actual-axioms.txt
+          diff -u Axioms.txt actual-axioms.txt
